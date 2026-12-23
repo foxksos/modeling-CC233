@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow-Wave Phase Lab</title>
+<meta name="description" content="A simulator for understanding an MRI-phase analysis of sleep slow waves. All data are synthetic.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@2.35.2/plotly-basic.min.js" integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az" crossorigin="anonymous"></script>
+<script type="module" src="js/ui.js"></script>
+</head>
+<body>
+
+<header>
+<h1>Slow-Wave Phase Lab</h1>
+<p>During non-REM sleep, large slow waves pass through the brain. One <a href="https://conjectures.claude.com/genome-gazing/233">conjecture</a> says that their electrical currents may make magnetic fields strong enough to shift the phase of an MRI signal. This page simulates the analysis behind that conjecture, to show why each control works and what each one can miss.</p>
+<p class="notice"><strong>Everything on this page is simulated.</strong> No real data are used, and no result here counts as evidence for or against the conjecture.</p>
+<nav aria-label="Sections">
+<a href="#presets">Presets</a>
+<a href="#settings">Settings</a>
+<a href="#trace">Example trace</a>
+<a href="#slopes">Slopes</a>
+<a href="#hours">Hours of sleep</a>
+<a href="#lag">Lag scan</a>
+<a href="#echo">Echo time</a>
+<a href="#model">Model</a>
+</nav>
+</header>
+
+<main>
+<section id="presets">
+<h2>Presets</h2>
+<p>Each preset sets every value below except the seed, and simulates 39 hours of sleep. This page opens with 4 hours, where the error bars are about three times wider.</p>
+<p class="buttons" id="preset-buttons">
+<button type="button" data-preset="A">A. Neuronal effect only</button>
+<button type="button" data-preset="B">B. Shared heartbeat and breathing artifact</button>
+<button type="button" data-preset="C">C. Slow-wave-locked artifact</button>
+<button type="button" data-preset="D">D. Everything at once</button>
+<button type="button" id="reset">Reset</button>
+</p>
+<p id="preset-note"></p>
+</section>
+
+<section id="settings">
+<h2>Settings</h2>
+<p>The default values are illustrative assumptions. They are not values from the conjecture page or from a paper. The same seed and settings always give the same results.</p>
+<form id="controls" autocomplete="off"></form>
+<p id="status" role="status">Starting. If this message stays, open the page through a web server and not as a file.</p>
+<p id="summary"></p>
+<p class="key"><span class="solid">Solid outline or line: simulated</span> <span class="dashed">Dashed outline or line: predicted or expected</span></p>
+</section>
+
+<section id="trace" class="panel">
+<h2>1. Example trace, 30 seconds</h2>
+<div class="chart" id="chart-trace"></div>
+<div class="row">
+<label for="trace-start">Start of the window</label>
+<input type="range" id="trace-start" min="0" max="14370" step="1" value="60">
+<output id="trace-start-value" for="trace-start"></output>
+</div>
+<p class="buttons"><button type="button" id="earlier">Earlier 30 s</button> <button type="button" id="later">Later 30 s</button></p>
+<p><label><input type="checkbox" id="mark-detected" checked> Mark the slow waves that pass the detection criteria</label> <span id="detected-count"></span></p>
+<p>The dashed line is the phase shift predicted from the EEG. The solid orange line is the shift that the simulation really applied, without noise. The dots are the phase samples, one per slice, and their noise is far larger than the shift, so the effect can only be seen by averaging over many hours. Shifts are in milliradians (mrad), thousandths of a radian.</p>
+<p>This mirrors the step on the conjecture page that matches each slice to the EEG at the moment the slice was acquired.</p>
+</section>
+
+<section id="slopes" class="panel">
+<h2>2. Slopes and controls</h2>
+<div class="chart" id="chart-slopes"></div>
+<table>
+<caption>Simulated slopes, with standard errors</caption>
+<thead><tr><th scope="col">Regression</th><th scope="col">Slope</th></tr></thead>
+<tbody id="slope-table"></tbody>
+</table>
+<p>Each bar is the slope of a regression on the predicted field. A slope of 1 would mean that the phase shifts exactly as predicted. The magnitude bar mirrors the conjecture page's brightness control, and it stays near 0 unless something also changes the brightness of the image.</p>
+<p>The swapped bar mirrors the conjecture page's swapped-EEG control. It takes the EEG from the same point of another heartbeat and breath, so a slope caused by leaked heartbeat or breathing survives. A slope locked to the slow waves drops to 0, whether its cause is neuronal or an artifact, so this control cannot tell those two apart.</p>
+</section>
+
+<section id="hours" class="panel">
+<h2>3. Slope against hours of sleep</h2>
+<div class="chart" id="chart-hours"></div>
+<p>Each point uses all the sleep up to that hour. The error shrinks roughly with the square root of the hours, so four times the sleep halves the error. An artifact becomes just as certain as a real effect: more data make the slope more precise, not more trustworthy.</p>
+<p>This mirrors the conjecture page's pooling of 39 hours of non-REM sleep. One simulated sleeper stands in for all ten adults, so differences between people are missing.</p>
+</section>
+
+<section id="lag" class="panel">
+<h2>4. Lag scan</h2>
+<div class="chart" id="chart-lag"></div>
+<p id="lag-reading"></p>
+<p>The regression is repeated with the predicted field moved in time. A magnetic field acts at once, so a neuronal effect peaks at a lag of 0. An artifact that follows the slow waves peaks at its own delay, and leaked heartbeat and breathing make the slope swing up and down with their own rhythm.</p>
+<p>This mirrors the conjecture page's result that the effect peaked at zero delay. A slow wave lasts 0.5 to 2 seconds, so the peak is wide, and an artifact that follows by a tenth of a second is hard to tell from zero.</p>
+</section>
+
+<section id="echo" class="panel">
+<h2>5. Echo time</h2>
+<div class="chart" id="chart-echo"></div>
+<p id="echo-reading"></p>
+<p>The points are a second simulated scan with several echo times. Field effects grow in proportion to echo time, so they start from zero at an echo time of 0. A flow-like effect is the same at every echo time, so it lifts the whole line.</p>
+<p>This mirrors the conjecture page's follow-up question, "Does the shift grow with echo time?" The sleep scans had a single echo time, so they cannot answer it. Growth with echo time also would not prove a neuronal source, because movement can act through the magnetic field too, as the artifact in preset C does.</p>
+</section>
+
+<section id="model">
+<h2>Model and simplifications</h2>
+<dl class="equations">
+<dt>Predicted phase</dt>
+<dd>&Delta;&phi; = &gamma; &middot; &Delta;B &middot; TE, with &gamma;/2&pi; = 42.577 MHz/T</dd>
+<dt>Measured phase</dt>
+<dd>true gain &times; neuronal phase + artifacts + noise</dd>
+<dt>Regression</dt>
+<dd>measured phase = slope &times; predicted phase + heartbeat and breathing terms + constant</dd>
+</dl>
+<ul>
+<li><strong>Each slice is treated as an independent, noisy measurement of the same field.</strong> In a real scan every slice sees a different field, and nearby samples share some of their noise.</li>
+<li>The true gain starts at 0.67 because the conjecture page reports that slope, and the noise was tuned so that 39 hours give an error of 0.1 to 0.2. Any likeness to that page's numbers was built in and is not a finding.</li>
+<li>Slow waves are single down-and-up cycles at random times that never overlap. Real ones come in trains, travel across the scalp and change through the night.</li>
+<li>The field is exactly proportional to the frontal EEG, and the peak field belongs to a slow wave with a 100 &micro;V negative peak.</li>
+<li>Heartbeat and breathing effects repeat identically in every cycle, so the regressors can remove them completely. Recording jitter makes that imperfect.</li>
+<li>Magnitude is a fractional change in thousandths. On that scale its noise equals the phase noise in milliradians, so the two slopes can be compared.</li>
+<li>There is no blood-flow response, slow drift, head motion or change of sleep stage. All noise is random from sample to sample.</li>
+<li>Error bars are ordinary regression errors. The conjecture page reports a much smaller error for its swapped-EEG control and does not say how it was calculated, so this simulator does not try to match it.</li>
+</ul>
+</section>
+</main>
+
+<footer>
+<p>Independent student project on <a href="https://conjectures.claude.com/genome-gazing/233">Claude Conjectures #233</a></p>
+</footer>
+</body>
+</html>
