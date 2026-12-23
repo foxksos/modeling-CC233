@@ -345,7 +345,6 @@ export function traceWindow(sim, start, seconds = 30, rate = 50) {
     heart: Array.from(cyclePhaseAt(world.heart, grid), (u) => shapeAt(SHAPES.cardiacMri, u)),
     breath: Array.from(cyclePhaseAt(world.breath, grid), (u) => shapeAt(SHAPES.respMri, u)),
     detected: detected.map(relative),
-    detectedPredicted: Array.from(predictedAt(world, Float64Array.from(detected))),
     sampleTimes: inside.map((i) => relative(times[i])),
     samples: inside.map((i) => phase[i]),
   };

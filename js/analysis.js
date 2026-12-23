@@ -319,7 +319,10 @@ export function mainResults(sim, nuisance = nuisanceFor(sim), steps = 24) {
     magnitude: last(magnitude),
     swapped: swappedFit(sim, nuisance),
     half: halfWaves(sim, nuisance),
-    hours: phase.map((fit) => ({ hours: (p.hours * fit.n) / n, ...slopeOf(fit) })),
+    // Fits to a handful of samples say nothing, so they are left out.
+    hours: phase
+      .filter((fit) => fit.n === n || fit.n >= 20 * (nuisance.length + 2))
+      .map((fit) => ({ hours: (p.hours * fit.n) / n, ...slopeOf(fit) })),
     echo: { points, line: weightedLine(points) },
     samples: n,
     waves: count,
