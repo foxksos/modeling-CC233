@@ -1,0 +1,1244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow-Wave Phase Lab: moving waves</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --paper: #faf9f5; --ink: #1f1e1d; --muted: #5f5a52; --line: #d6d0c4;
+  --control: #edeae1; --control-line: #b9b2a4; --accent: #c87552;
+  --blue: #3f6fa8; --green: #5f7f3a; --heart: #8a8171;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  max-width: 50rem; margin: 0 auto; padding: 1.25rem 1rem 2rem;
+  background: var(--paper); color: var(--ink);
+  font: 0.9375rem/1.6 "Lucida Grande", "Lucida Sans Unicode", Verdana, Helvetica, sans-serif;
+}
+h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: normal; line-height: 1.3; }
+h1 { margin: 0 0 0.4rem; font-size: 1.6rem; }
+h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+p { margin: 0 0 0.8rem; }
+a { color: var(--accent); }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+section { padding: 1.25rem 0 0.5rem; border-top: 1px solid var(--line); }
+footer { padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.8125rem; }
+canvas { display: block; width: 100%; margin-bottom: 0.6rem; }
+#waves { height: 480px; }
+#slopes { height: 280px; }
+#lag { height: 380px; }
+
+button, select, input, output { font: inherit; }
+button, select {
+  padding: 0.25rem 0.6rem; border: 1px solid var(--control-line); border-radius: 0;
+  background: var(--control); color: var(--ink);
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button[aria-pressed="true"] { border-color: var(--ink); background: #ddd8cb; }
+input[type="range"], input[type="checkbox"] { accent-color: #857d6e; }
+.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.7rem; }
+.row {
+  display: grid; grid-template-columns: 15rem minmax(0, 1fr) 6rem; gap: 0 0.9rem;
+  align-items: center; min-height: 2rem;
+}
+.row[hidden] { display: none; }
+.row input { width: 100%; margin: 0; }
+.row output, table { font-variant-numeric: tabular-nums; }
+.controls { margin-bottom: 0.8rem; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 0.1rem 1.1rem; margin: 0 0 0.5rem; padding: 0; list-style: none; font-size: 0.8125rem; }
+.legend li::before { content: ""; display: inline-block; width: 1.4rem; margin-right: 0.4rem; vertical-align: middle; border-top: 2px solid var(--c); }
+.legend .dashed::before { border-top-style: dashed; }
+.legend .dot::before { width: 0.45rem; height: 0.45rem; border: 0; border-radius: 50%; background: var(--c); }
+
+table { width: 100%; margin: 0 0 0.9rem; border-collapse: collapse; }
+th, td { padding: 0.25rem 0.5rem 0.25rem 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: normal; }
+th::before { content: ""; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.5rem; background: var(--c); }
+
+@media (max-width: 40rem) {
+  .row { grid-template-columns: minmax(0, 1fr) auto; padding: 0.25rem 0; }
+  .row output { grid-column: 2; grid-row: 1; }
+  .row input { grid-column: 1 / -1; grid-row: 2; height: 1.75rem; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>Slow-Wave Phase Lab: moving waves</h1>
+<p><strong>Everything here is simulated.</strong> No real data are used, and nothing on this page counts as evidence for or against the <a href="https://conjectures.claude.com/genome-gazing/233">conjecture</a> it illustrates.</p>
+</header>
+
+<main>
+<div class="bar" id="presets">
+<button type="button" data-preset="A">A. Neuronal effect only</button>
+<button type="button" data-preset="B">B. Shared heartbeat and breathing</button>
+<button type="button" data-preset="C">C. Slow-wave-locked artifact</button>
+<button type="button" data-preset="D">D. Everything</button>
+</div>
+<p id="note"></p>
+
+<section>
+<h2>1. The recording, as it happens</h2>
+<div class="bar">
+<button type="button" id="play">Pause</button>
+<label>Waves move at
+<select id="speed">
+<option value="0.5">half speed</option>
+<option value="1" selected>real speed</option>
+<option value="3">3 times real speed</option>
+</select></label>
+<button type="button" id="new-night">New random night</button>
+<span id="seed"></span>
+</div>
+<ul class="legend">
+<li style="--c: var(--accent)">phase shift the simulation applies</li>
+<li class="dashed" style="--c: var(--muted)">shift predicted from the EEG</li>
+<li class="dot" style="--c: var(--green)">swapped EEG</li>
+<li class="dot" style="--c: var(--accent)">phase sample, one per slice</li>
+<li style="--c: var(--heart)">heartbeat</li>
+<li style="--c: var(--blue)">breathing</li>
+</ul>
+<canvas id="waves" role="img" aria-label="Moving traces of simulated data: predicted and applied phase shift, swapped EEG, noisy phase samples, heartbeat and breathing"></canvas>
+<div class="controls">
+<div class="row"><label for="gain">True gain of the neuronal effect</label><input type="range" id="gain" min="0" max="1.5" step="0.01"><output for="gain"></output></div>
+<div class="row"><label for="noise">Noise in each phase sample</label><input type="range" id="noise" min="-1" max="2" step="0.01"><output for="noise"></output></div>
+<div class="row" id="delay-row"><label for="delay">Delay of the artifact</label><input type="range" id="delay" min="0" max="3" step="0.05"><output for="delay"></output></div>
+<label><input type="checkbox" id="nuisance"> Remove heartbeat and breathing in the analysis</label>
+</div>
+<p>The dashed line is the phase shift predicted from the EEG, and the orange line is the shift that the simulation applies. The orange dots are what the scanner records, one for each slice. Their noise is so much larger than the waves that the same orange line looks flat among them. Turn the noise far down to see the waves come through.</p>
+<p>The green dots are the swapped EEG. Each one is an earlier value, from at least 30 seconds before, taken at the same point of the heartbeat and the breath.</p>
+</section>
+
+<section>
+<h2>2. The slopes settle as sleep adds up</h2>
+<div class="bar"><span id="hours"></span><button type="button" id="again">Start again</button></div>
+<canvas id="slopes" role="img" aria-label="Simulated slopes and their errors against hours of sleep. The same values are in the table below."></canvas>
+<table>
+<tbody>
+<tr><th scope="row" style="--c: var(--accent)">Phase</th><td id="slope-phase"></td></tr>
+<tr><th scope="row" style="--c: var(--green)">Swapped-EEG control</th><td id="slope-swapped"></td></tr>
+<tr><th scope="row" style="--c: var(--blue)">Magnitude (brightness) control</th><td id="slope-magnitude"></td></tr>
+</tbody>
+</table>
+<p>Here one hour of simulated sleep is added every second, far faster than the waves above. A slope of 1 would mean that the phase shifts exactly as predicted. The shaded bands are standard errors, and they narrow as the hours add up.</p>
+</section>
+
+<section>
+<h2>3. Sliding the EEG over the phase</h2>
+<canvas id="lag" role="img" aria-label="The predicted wave slides over the applied phase shift, and a dot marks the slope at each lag"></canvas>
+<div class="controls">
+<div class="row"><label for="lag-value">Lag</label><input type="range" id="lag-value" min="-2" max="4" step="0.01"><output for="lag-value"></output></div>
+<label><input type="checkbox" id="sweep" checked> Slide by itself</label>
+</div>
+<p>The dashed prediction slides over the orange phase shift, and the curve below shows the slope at every position. A magnetic field acts at once, so a neuronal effect peaks at a lag of 0. An artifact that trails the slow waves peaks at its own delay. This panel leaves the noise out, and the curve uses one hour of sleep.</p>
+</section>
+
+<section>
+<h2>About the model</h2>
+<p>This page uses the same model as version 1 of the simulator, which has more settings and an echo-time panel. The default values are illustrative assumptions. The true gain of 0.67 and the noise were chosen to resemble the conjecture page, so any likeness to its numbers was built in and is not a finding. Each slice is treated as an independent measurement of the same field.</p>
+</section>
+</main>
+
+<footer><p>Independent student project on <a href="https://conjectures.claude.com/genome-gazing/233">Claude Conjectures #233</a></p></footer>
+
+<script>
+'use strict';
+{
+// Random numbers, simulation and regression: copied unchanged from version 1 of
+// the simulator, so both give the same results.
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Each part of the simulation draws from its own named stream, so switching one
+// component on or off does not change the random draws of the others.
+function stream(seed, name) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    h = Math.imul(h ^ name.charCodeAt(i), 0x01000193);
+  }
+  // Mix in the seed last and scramble, so nearby seeds give unrelated streams.
+  h ^= seed;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return mulberry32((h ^ (h >>> 16)) >>> 0);
+}
+
+// Standard normal draws (Box-Muller, using both values of each pair).
+function gaussian(rand) {
+  let spare = 0;
+  let hasSpare = false;
+  return function next() {
+    if (hasSpare) {
+      hasSpare = false;
+      return spare;
+    }
+    const r = Math.sqrt(-2 * Math.log(1 - rand()));
+    const theta = 2 * Math.PI * rand();
+    spare = r * Math.sin(theta);
+    hasSpare = true;
+    return r * Math.cos(theta);
+  };
+}
+
+const GAMMA_HZ_PER_T = 42.577e6;
+const TR = 3;
+const N_SLICES = 50;
+const SLICE_GAP = 0.06;
+const REF_TE = 36; // ms
+const REF_UV = 100; // a "typical" slow wave: 100 uV negative peak
+const EDGE = 20; // seconds simulated beyond each end, for the lag scan
+
+// Illustrative assumptions, not values from the conjecture page or a paper.
+const DEFAULTS = Object.freeze({
+  seed: 233,
+  hours: 4,
+  rate: 10, // slow waves per minute
+  peakField: 100, // pT at the region of interest, for a 100 uV slow wave
+  trueGain: 0.67,
+  te: REF_TE,
+  noise: 60, // mrad per sample at 36 ms
+  sliceFrom: 1,
+  sliceTo: N_SLICES,
+
+  physio: false, // heartbeat and breathing present in phase and magnitude
+  heartRate: 60,
+  heartVar: 8, // % beat-to-beat
+  breathRate: 15,
+  breathVar: 15, // % breath-to-breath
+  cardiacPhase: 0.4, // mrad at 36 ms
+  respPhase: 0.55,
+  physioMag: 0.3, // magnitude effect relative to the phase effect
+
+  shared: false, // heartbeat and breathing also leak into the EEG
+  cardiacEeg: 30, // uV
+  respEeg: 30,
+
+  locked: false, // disturbance locked to the slow waves
+  lockedAmp: 0.8, // mrad at 36 ms, for a 100 uV slow wave
+  lockedDelay: 0.1,
+  lockedMag: 1, // magnitude effect relative to the phase effect
+
+  flow: false, // slow-wave-locked term that ignores echo time
+  flowAmp: 0.5, // mrad at every echo time
+  flowDelay: 0,
+
+  nuisance: true, // RETROICOR regressors in the analysis
+  jitter: 0, // % of a cycle, error in recorded heartbeat and breath times
+  echoes: Object.freeze([15, 36, 60]),
+});
+
+const PRESETS = Object.freeze({
+  A: Object.freeze({}),
+  B: Object.freeze({ trueGain: 0, physio: true, shared: true, nuisance: false }),
+  C: Object.freeze({ trueGain: 0, locked: true }),
+  D: Object.freeze({ physio: true, shared: true, locked: true, flow: true }),
+});
+
+const PRESET_HOURS = 39;
+
+function presetParams(name, extra = {}) {
+  return { ...DEFAULTS, hours: PRESET_HOURS, ...PRESETS[name], ...extra };
+}
+
+// phase (mrad) = 2 pi * 42.577 MHz/T * field * echo time
+function fieldToPhase(picotesla, teMs) {
+  return 2 * Math.PI * GAMMA_HZ_PER_T * picotesla * 1e-12 * teMs * 1e-3 * 1e3;
+}
+
+// Slice numbers count from the bottom: 2, 4, ..., 50, 1, 3, ..., 49.
+function sliceOrder() {
+  const order = [];
+  for (let s = 2; s <= N_SLICES; s += 2) order.push(s);
+  for (let s = 1; s <= N_SLICES; s += 2) order.push(s);
+  return order;
+}
+
+// Random events that never overlap. Each is one negative half-wave followed by
+// one positive half-wave.
+function makeSlowWaves(p) {
+  const rand = stream(p.seed, 'slow-waves');
+  const end = p.hours * 3600 + EDGE;
+  const meanDuration = Math.log(4) / 1.5; // mean of 1/f for f uniform on 0.5-2 Hz
+  const meanGap = Math.max(0.05, 60 / p.rate - meanDuration);
+  const start = [];
+  const duration = [];
+  const negative = [];
+  const positive = [];
+  const detected = [];
+  let t = -EDGE;
+  for (;;) {
+    t += -Math.log(1 - rand()) * meanGap;
+    if (t >= end) break;
+    const d = 1 / (0.5 + 1.5 * rand());
+    const peakToPeak = 75 + 175 * rand();
+    const neg = peakToPeak * (0.5 + 0.2 * rand());
+    start.push(t);
+    duration.push(d);
+    negative.push(neg);
+    positive.push(peakToPeak - neg);
+    // After Massimini et al. 2004: negative half-wave of 0.3-1.0 s, negative
+    // peak below -80 uV, peak-to-peak of at least 140 uV.
+    detected.push(d / 2 >= 0.3 && d / 2 <= 1 && neg > 80 && peakToPeak >= 140);
+    t += d;
+  }
+  return { start, duration, negative, positive, detected, count: start.length };
+}
+
+// Slow-wave EEG (uV) at sorted times, delayed by `delay` seconds.
+function slowWaveAt(waves, times, delay = 0, out = new Float32Array(times.length)) {
+  const { start, duration, negative, positive, count } = waves;
+  const n = times.length;
+  out.fill(0);
+  let i = 0;
+  for (let k = 0; k < count && i < n; k++) {
+    const from = start[k] + delay;
+    const to = from + duration[k];
+    while (i < n && times[i] < from) i++;
+    for (; i < n && times[i] < to; i++) {
+      const s = Math.sin((2 * Math.PI * (times[i] - from)) / duration[k]);
+      out[i] = -s * (s > 0 ? negative[k] : positive[k]);
+    }
+  }
+  return out;
+}
+
+function makeCycles(p, name, perMinute, variabilityPct) {
+  const g = gaussian(stream(p.seed, name));
+  const period = 60 / perMinute;
+  const end = p.hours * 3600 + EDGE;
+  const onsets = [-EDGE - 2 * period];
+  while (onsets[onsets.length - 1] <= end + 2 * period) {
+    const step = period * (1 + (variabilityPct / 100) * g());
+    onsets.push(onsets[onsets.length - 1] + Math.max(0.3 * period, step));
+  }
+  return Float64Array.from(onsets);
+}
+
+// The onsets as a pulse sensor or breathing belt would log them.
+function recordCycles(p, name, onsets, perMinute) {
+  if (!(p.jitter > 0)) return onsets;
+  const g = gaussian(stream(p.seed, `${name}-jitter`));
+  const sd = (p.jitter / 100) * (60 / perMinute);
+  const out = onsets.map((t) => t + sd * g());
+  out.sort();
+  return out;
+}
+
+// Position within the current cycle, from 0 to 1, at sorted times.
+function cyclePhaseAt(onsets, times, delay = 0, out = new Float32Array(times.length)) {
+  const n = times.length;
+  let i = 0;
+  for (let k = 0; k + 1 < onsets.length && i < n; k++) {
+    const from = onsets[k] + delay;
+    const to = onsets[k + 1] + delay;
+    for (; i < n && times[i] < to; i++) {
+      const u = (times[i] - from) / (to - from);
+      // Values just below 1 would round up to 1 when stored in 32 bits.
+      out[i] = u > 0 && u < 0.9999999 ? u : 0;
+    }
+  }
+  return out;
+}
+
+// Second-order Fourier shapes with a peak of about 1, stored as lookup tables.
+// The EEG shapes differ from the MRI shapes, so the two only partly line up.
+const TABLE = 4096;
+
+function fourierTable(c1, s1, c2, s2) {
+  const table = new Float32Array(TABLE);
+  let peak = 0;
+  for (let i = 0; i < TABLE; i++) {
+    const a = (2 * Math.PI * i) / TABLE;
+    table[i] = c1 * Math.cos(a) + s1 * Math.sin(a) + c2 * Math.cos(2 * a) + s2 * Math.sin(2 * a);
+    peak = Math.max(peak, Math.abs(table[i]));
+  }
+  return table.map((v) => v / peak);
+}
+
+const SHAPES = {
+  cardiacMri: fourierTable(0.3, 0.9, 0.25, 0.3),
+  respMri: fourierTable(0.9, 0.3, 0.1, 0.15),
+  cardiacEeg: fourierTable(-0.2, 0.8, 0.5, 0.3),
+  respEeg: fourierTable(0.9, -0.3, 0.2, 0.1),
+};
+
+function shapeAt(table, phase) {
+  return table[(phase * TABLE) | 0];
+}
+
+function makeWorld(p) {
+  const heart = makeCycles(p, 'heart', p.heartRate, p.heartVar);
+  const breath = makeCycles(p, 'breath', p.breathRate, p.breathVar);
+  return {
+    params: p,
+    waves: makeSlowWaves(p),
+    heart,
+    breath,
+    heartRecorded: recordCycles(p, 'heart', heart, p.heartRate),
+    breathRecorded: recordCycles(p, 'breath', breath, p.breathRate),
+  };
+}
+
+// Predicted phase (mrad) from the recorded EEG, which includes any leaked
+// heartbeat and breathing. This is the regressor used by the analysis.
+function predictedAt(world, times, lag = 0, out = new Float32Array(times.length)) {
+  const p = world.params;
+  const scale = fieldToPhase(p.peakField, p.te) / REF_UV;
+  slowWaveAt(world.waves, times, lag, out);
+  if (p.shared) {
+    const c = cyclePhaseAt(world.heart, times, lag);
+    const r = cyclePhaseAt(world.breath, times, lag);
+    for (let i = 0; i < out.length; i++) {
+      out[i] += p.cardiacEeg * shapeAt(SHAPES.cardiacEeg, c[i]);
+      out[i] += p.respEeg * shapeAt(SHAPES.respEeg, r[i]);
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] *= scale;
+  return out;
+}
+
+// Noise-free parts of the MRI signal at sorted times, all in mrad:
+//   field - everything that scales with echo time, given at 36 ms
+//   flow  - the part that is the same at every echo time
+//   mag   - the magnitude series (never contains the neuronal field)
+function signalAt(world, times) {
+  const p = world.params;
+  const n = times.length;
+  const field = slowWaveAt(world.waves, times);
+  const flow = new Float32Array(n);
+  const mag = new Float32Array(n);
+  const gain = (p.trueGain * fieldToPhase(p.peakField, REF_TE)) / REF_UV;
+  for (let i = 0; i < n; i++) field[i] *= gain;
+
+  if (p.physio) {
+    const c = cyclePhaseAt(world.heart, times);
+    const r = cyclePhaseAt(world.breath, times);
+    for (let i = 0; i < n; i++) {
+      const v =
+        p.cardiacPhase * shapeAt(SHAPES.cardiacMri, c[i]) +
+        p.respPhase * shapeAt(SHAPES.respMri, r[i]);
+      field[i] += v;
+      mag[i] += v * p.physioMag;
+    }
+  }
+  if (p.locked) {
+    const w = slowWaveAt(world.waves, times, p.lockedDelay);
+    for (let i = 0; i < n; i++) {
+      const v = (p.lockedAmp * w[i]) / REF_UV;
+      field[i] += v;
+      mag[i] += v * p.lockedMag;
+    }
+  }
+  if (p.flow) {
+    const w = slowWaveAt(world.waves, times, p.flowDelay);
+    for (let i = 0; i < n; i++) flow[i] = (p.flowAmp * w[i]) / REF_UV;
+  }
+  return { field, flow, mag };
+}
+
+const SWAP_MIN_GAP = 30; // seconds
+const SWAP_BINS = 12; // per cycle, for heartbeat and for breathing
+const BLOCK = 8192; // work in chunks that fit in the processor cache
+
+function dot(a, b, from, to) {
+  let s = 0;
+  for (let i = from; i < to; i++) s += a[i] * b[i];
+  return s;
+}
+
+function sum(a, from, to) {
+  let s = 0;
+  for (let i = from; i < to; i++) s += a[i];
+  return s;
+}
+
+function zeros(rows, columns) {
+  return Array.from({ length: rows }, () => new Array(columns).fill(0));
+}
+
+// Inverse of a symmetric positive-definite matrix, or null if it is singular.
+function invert(matrix) {
+  const n = matrix.length;
+  const a = matrix.map((row, i) => [...row, ...row.map((_, j) => (i === j ? 1 : 0))]);
+  for (let c = 0; c < n; c++) {
+    let pivot = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(a[r][c]) > Math.abs(a[pivot][c])) pivot = r;
+    if (Math.abs(a[pivot][c]) <= 1e-10 * Math.abs(matrix[c][c])) return null;
+    [a[c], a[pivot]] = [a[pivot], a[c]];
+    const d = a[c][c];
+    for (let j = 0; j < 2 * n; j++) a[c][j] /= d;
+    for (let r = 0; r < n; r++) {
+      const f = a[r][c];
+      if (r === c || f === 0) continue;
+      for (let j = 0; j < 2 * n; j++) a[r][j] -= f * a[c][j];
+    }
+  }
+  return a.map((row) => row.slice(n));
+}
+
+// Adds samples from..to of the columns to the sums X'X. Row 0 is the intercept.
+function addGram(xx, columns, from, to) {
+  xx[0][0] += to - from;
+  for (let i = 1; i <= columns.length; i++) {
+    xx[0][i] += sum(columns[i - 1], from, to);
+    xx[i][0] = xx[0][i];
+    for (let j = i; j <= columns.length; j++) {
+      xx[i][j] += dot(columns[i - 1], columns[j - 1], from, to);
+      xx[j][i] = xx[i][j];
+    }
+  }
+}
+
+// RETROICOR-style regressors: cosine and sine of the recorded cardiac and
+// respiratory phase and of twice each phase.
+function retroicor(cardiac, resp) {
+  const columns = [];
+  for (const phase of [cardiac, resp]) {
+    for (const order of [1, 2]) {
+      const c = new Float32Array(phase.length);
+      const s = new Float32Array(phase.length);
+      for (let i = 0; i < phase.length; i++) {
+        const a = 2 * Math.PI * order * phase[i];
+        c[i] = Math.cos(a);
+        s[i] = Math.sin(a);
+      }
+      columns.push(c, s);
+    }
+  }
+  return columns;
+}
+
+// Slope against lag, one lag at a time. A positive lag means that phase FOLLOWS
+// the predicted field. Nuisance terms are projected out, which gives the same
+// slope and error as refitting the full model at each lag.
+function* lagScan(sim, nuisance, lags = lagValues()) {
+  const { world, times, phase: y } = sim;
+  const n = y.length;
+  const k = nuisance.length + 1;
+  const nn = zeros(k, k);
+  const ny = new Array(k).fill(0);
+  let yy = 0;
+  for (let from = 0; from < n; from += BLOCK) {
+    const to = Math.min(n, from + BLOCK);
+    addGram(nn, nuisance, from, to);
+    yy += dot(y, y, from, to);
+    ny[0] += sum(y, from, to);
+    for (let i = 1; i < k; i++) ny[i] += dot(nuisance[i - 1], y, from, to);
+  }
+  const inverse = invert(nn);
+  const inner = (a, b) => {
+    let s = 0;
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) s += a[i] * inverse[i][j] * b[j];
+    return s;
+  };
+  if (inverse) yy -= inner(ny, ny);
+
+  const x = new Float32Array(n);
+  for (const lag of lags) {
+    if (!inverse) {
+      yield { lag, slope: NaN, se: NaN };
+      continue;
+    }
+    predictedAt(world, times, lag, x);
+    const nx = new Array(k).fill(0);
+    let xx = 0;
+    let xy = 0;
+    for (let from = 0; from < n; from += BLOCK) {
+      const to = Math.min(n, from + BLOCK);
+      xx += dot(x, x, from, to);
+      xy += dot(x, y, from, to);
+      nx[0] += sum(x, from, to);
+      for (let i = 1; i < k; i++) nx[i] += dot(nuisance[i - 1], x, from, to);
+    }
+    xx -= inner(nx, nx);
+    xy -= inner(nx, ny);
+    const slope = xy / xx;
+    const se = Math.sqrt(Math.max(0, yy - slope * xy) / (n - k - 1) / xx);
+    yield { lag, slope, se };
+  }
+}
+
+
+// ================================================================ this page
+
+const $ = (id) => document.getElementById(id);
+const HOURS_PER_SECOND = 1; // how fast sleep is collected for the slopes
+const order = sliceOrder();
+const timeOf = (i) => Math.floor(i / N_SLICES) * TR + (i % N_SLICES) * SLICE_GAP;
+
+const NOTES = {
+  A: 'Only the neuronal effect is on. The orange line follows the dashed prediction, at the true gain you set. The green dots come from other moments, so they ignore the orange waves, and the green slope settles near 0.',
+  B: 'There is no neuronal effect. Heartbeat and breathing reach both the EEG and the phase. The green dots come from the same point of another heartbeat and breath, so they keep that rhythm, and the green slope stays about as high as the orange one.',
+  C: 'There is no neuronal effect. A small disturbance copies each slow wave a moment later. The swap breaks that link too, so the green slope settles near 0, just as in A. The blue slope gives this artifact away, but only because it also changes brightness.',
+  D: 'The neuronal effect and every artifact are on. The orange waves are larger than predicted because real and false effects add up, and the green slope still settles near 0.',
+};
+
+let p; // current settings
+let world; // slow waves, heartbeats and breaths of the simulated night
+let clock = 60; // seconds into the night at the right edge of the recording
+let playing = true;
+let speed = 1;
+let redraw = true;
+
+// The part of the night around t0..t1, so that no frame has to look at all of it.
+function around(t0, t1) {
+  const pad = 12;
+  const above = (list, value) => {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid] > value) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+  const cut = (list, by = list) =>
+    list.slice(Math.max(0, above(by, t0 - pad) - 1), above(by, t1 + pad) + 1);
+  const { waves } = world;
+  const start = cut(waves.start);
+  return {
+    params: p,
+    waves: {
+      start,
+      duration: cut(waves.duration, waves.start),
+      negative: cut(waves.negative, waves.start),
+      positive: cut(waves.positive, waves.start),
+      count: start.length,
+    },
+    heart: cut(world.heart),
+    breath: cut(world.breath),
+    heartRecorded: cut(world.heartRecorded),
+    breathRecorded: cut(world.breathRecorded),
+  };
+}
+
+// ---------------------------------------------------------------- collecting
+
+const TOTAL = Math.floor((PRESET_HOURS * 3600) / TR) * N_SLICES;
+const predicted = new Float32Array(TOTAL);
+const phase = new Float32Array(TOTAL);
+const swapped = new Float32Array(TOTAL);
+let night; // running sums and random draws for the night collected so far
+
+function startNight() {
+  const k = p.nuisance ? 10 : 2;
+  const sums = (outcomes) => ({ n: 0, xx: zeros(k, k), xy: zeros(outcomes, k), yy: zeros(1, outcomes)[0] });
+  night = {
+    n: 0,
+    main: sums(2), // phase and magnitude on the predicted shift
+    swap: sums(1), // phase on the swapped EEG
+    phaseNoise: gaussian(stream(p.seed, 'phase-noise')),
+    magnitudeNoise: gaussian(stream(p.seed, 'magnitude-noise')),
+    pick: stream(p.seed, 'swap'),
+    pools: Array.from({ length: SWAP_BINS ** 2 }, () => []),
+    ready: new Uint32Array(SWAP_BINS ** 2), // pool members at least 30 s old
+    history: [],
+  };
+}
+
+function addSums(s, columns, outcomes) {
+  const n = columns[0].length;
+  s.n += n;
+  addGram(s.xx, columns, 0, n);
+  outcomes.forEach((y, o) => {
+    s.yy[o] += dot(y, y, 0, n);
+    s.xy[o][0] += sum(y, 0, n);
+    columns.forEach((x, i) => { s.xy[o][i + 1] += dot(x, y, 0, n); });
+  });
+}
+
+function slopeOf(s, o) {
+  const k = s.xx.length;
+  const inverse = s.n > 20 * k ? invert(s.xx) : null;
+  if (!inverse) return { slope: NaN, se: NaN };
+  const beta = inverse.map((row) => row.reduce((t, v, j) => t + v * s.xy[o][j], 0));
+  const rss = Math.max(0, s.yy[o] - beta.reduce((t, b, i) => t + b * s.xy[o][i], 0));
+  return { slope: beta[1], se: Math.sqrt((rss / (s.n - k)) * inverse[1][1]) };
+}
+
+// Simulates the next `count` samples and adds them to the running sums.
+function collect(count) {
+  const from = night.n;
+  const n = Math.min(TOTAL - from, count);
+  if (n <= 0) return;
+  const times = Float64Array.from({ length: n }, (_, i) => timeOf(from + i));
+  const near = around(times[0], times[n - 1]);
+  const x = predictedAt(near, times);
+  const signal = signalAt(near, times);
+  const heart = cyclePhaseAt(near.heartRecorded, times);
+  const breath = cyclePhaseAt(near.breathRecorded, times);
+  const nuisance = p.nuisance ? retroicor(heart, breath) : [];
+  const y = new Float32Array(n);
+  const magnitude = new Float32Array(n);
+  const matched = [];
+  for (let i = 0; i < n; i++) {
+    y[i] = signal.field[i] + signal.flow[i] + p.noise * night.phaseNoise();
+    magnitude[i] = signal.mag[i] + p.noise * night.magnitudeNoise();
+
+    // The swap: an earlier sample, at least 30 s away, from the same part of the
+    // heartbeat and of the breath.
+    const bin = ((heart[i] * SWAP_BINS) | 0) * SWAP_BINS + ((breath[i] * SWAP_BINS) | 0);
+    const pool = night.pools[bin];
+    while (night.ready[bin] < pool.length && timeOf(pool[night.ready[bin]]) <= times[i] - SWAP_MIN_GAP) {
+      night.ready[bin]++;
+    }
+    const at = from + i;
+    predicted[at] = x[i];
+    phase[at] = y[i];
+    if (night.ready[bin]) {
+      swapped[at] = predicted[pool[Math.floor(night.pick() * night.ready[bin])]];
+      matched.push(i);
+    } else {
+      swapped[at] = NaN;
+    }
+    pool.push(at);
+  }
+  addSums(night.main, [x, ...nuisance], [y, magnitude]);
+  if (matched.length) {
+    const take = (a) => (matched.length === n ? a : Float32Array.from(matched, (i) => a[i]));
+    addSums(night.swap, [take(swapped.subarray(from, from + n)), ...nuisance.map(take)], [take(y)]);
+  }
+  night.n += n;
+
+  const hours = timeOf(night.n - 1) / 3600;
+  const last = night.history[night.history.length - 1];
+  if (!last || hours - last.hours >= 0.1 || night.n === TOTAL) {
+    night.history.push({ hours, ...slopes() });
+  }
+}
+
+const slopes = () => ({
+  phase: slopeOf(night.main, 0),
+  magnitude: slopeOf(night.main, 1),
+  swapped: slopeOf(night.swap, 0),
+});
+
+// ---------------------------------------------------------------- drawing
+
+const COLOR = {
+  phase: '#c87552', swapped: '#5f7f3a', magnitude: '#3f6fa8', predicted: '#5f5a52',
+  heart: '#8a8171', breath: '#3f6fa8', ink: '#1f1e1d', muted: '#5f5a52',
+  grid: '#e6e2d8', zero: '#a9a294', paper: '#faf9f5',
+};
+const FONT = '"Lucida Grande", "Lucida Sans Unicode", Verdana, Helvetica, sans-serif';
+
+// Clears a canvas and matches it to its size on the page.
+function begin(id) {
+  const canvas = $(id);
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  const g = canvas.getContext('2d');
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  g.clearRect(0, 0, width, height);
+  g.lineJoin = 'round';
+  return { g, width, height };
+}
+
+function text(g, words, x, y, { align = 'left', color = COLOR.muted, size = 11, base = 'alphabetic' } = {}) {
+  g.font = `${size}px ${FONT}`;
+  g.textAlign = align;
+  g.textBaseline = base;
+  g.fillStyle = color;
+  g.fillText(words, x, y);
+}
+
+function rule(g, x0, y0, x1, y1, color = COLOR.grid, width = 1, dash = []) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.setLineDash(dash);
+  g.beginPath();
+  g.moveTo(x0, y0);
+  g.lineTo(x1, y1);
+  g.stroke();
+  g.setLineDash([]);
+}
+
+function curve(g, n, x, y, color, width = 2, dash = [], dashOffset = 0) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.setLineDash(dash);
+  g.lineDashOffset = dashOffset;
+  g.beginPath();
+  let pen = false;
+  for (let i = 0; i < n; i++) {
+    const v = y(i);
+    if (!Number.isFinite(v)) {
+      pen = false;
+    } else if (pen) {
+      g.lineTo(x(i), v);
+    } else {
+      g.moveTo(x(i), v);
+      pen = true;
+    }
+  }
+  g.stroke();
+  g.setLineDash([]);
+  g.lineDashOffset = 0;
+}
+
+function disc(g, x, y, r, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, r, 0, 2 * Math.PI);
+  g.fill();
+}
+
+function clip(g, x0, y0, x1, y1, paint) {
+  g.save();
+  g.beginPath();
+  g.rect(x0, y0, x1 - x0, y1 - y0);
+  g.clip();
+  paint();
+  g.restore();
+}
+
+const clockText = (s) => {
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(Math.floor(s) % 60)}`;
+};
+
+// The largest shifts that the current settings can produce, so that the scale
+// stays still while the waves move.
+function shiftLimits() {
+  const unit = fieldToPhase(p.peakField, REF_TE) / REF_UV;
+  const leak = p.shared ? p.cardiacEeg + p.respEeg : 0;
+  const perUv = Math.max(unit, p.trueGain * unit
+    + ((p.locked ? p.lockedAmp : 0) + (p.flow ? p.flowAmp : 0)) / REF_UV);
+  const body = p.physio ? p.cardiacPhase + p.respPhase : 0;
+  return {
+    low: -Math.max(175 * perUv + body, (175 + leak) * unit) * 1.02,
+    high: Math.max(125 * perUv + body, (125 + leak) * unit) * 1.02,
+  };
+}
+
+function drawWaves() {
+  const { g, width, height } = begin('waves');
+  const wide = width > 560;
+  const left = 40;
+  const right = width - (wide ? 86 : 12);
+  const seconds = wide ? 12 : 7;
+  const t0 = clock - seconds;
+  const X = (t) => left + ((t - t0) / seconds) * (right - left);
+
+  const { low, high } = shiftLimits();
+  const loud = 3.3 * p.noise + Math.max(high, -low);
+  const rows = [
+    { title: 'Phase shift, without noise (mrad)', top: 22, bottom: 150, low, high },
+    { title: 'The same shift, with the swapped EEG (mrad)', top: 182, bottom: 282, low, high },
+    { title: 'What the scanner records (mrad)', top: 314, bottom: 384, low: -loud, high: loud },
+    { title: 'Heartbeat and breathing', top: 414, bottom: height - 22, low: -1.15, high: 1.15, plain: true },
+  ];
+  for (const row of rows) {
+    row.y = (v) => row.bottom - ((v - row.low) / (row.high - row.low)) * (row.bottom - row.top);
+  }
+
+  // Grid lines are tied to the clock, so they move with the waves.
+  for (let t = Math.ceil(t0 / 2) * 2; t <= clock; t += 2) {
+    for (const row of rows) rule(g, X(t), row.top, X(t), row.bottom);
+    if (X(t) > left + 22 && X(t) < right - 22) {
+      text(g, clockText(t), X(t), height - 6, { align: 'center' });
+    }
+  }
+  for (const row of rows) {
+    rule(g, left, row.y(0), right, row.y(0), COLOR.zero);
+    text(g, row.title, left, row.top - 6, { color: COLOR.ink, size: 12 });
+    if (row.plain) continue;
+    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500].find((s) => s >= row.high / 2.2) ?? 500;
+    for (const v of [-step, 0, step]) {
+      if (v < row.low || v > row.high) continue;
+      if (v) rule(g, left, row.y(v), right, row.y(v));
+      text(g, String(v).replace('-', '−'), left - 6, row.y(v), { align: 'right', base: 'middle' });
+    }
+  }
+  text(g, 'Simulated data', right, 16, { align: 'right' });
+
+  // Smooth lines, on a time grid that does not shift from frame to frame.
+  const rate = 60;
+  const first = Math.floor(t0 * rate);
+  const times = Float64Array.from({ length: seconds * rate + 2 }, (_, i) => Math.min(clock, (first + i) / rate));
+  const near = around(times[0], clock);
+  const dashed = predictedAt(near, times);
+  const signal = signalAt(near, times);
+  const applied = signal.field.map((v, i) => v + signal.flow[i]);
+  const beat = cyclePhaseAt(near.heart, times).map((u) => shapeAt(SHAPES.cardiacMri, u));
+  const breath = cyclePhaseAt(near.breath, times).map((u) => shapeAt(SHAPES.respMri, u));
+  const n = times.length;
+  const [shift, swap, scan, body] = rows;
+  const x = (i) => X(times[i]);
+
+  clip(g, left, 0, right, height, () => {
+    curve(g, n, x, (i) => shift.y(applied[i]), COLOR.phase, 2.5);
+    const y = (i) => shift.y(dashed[i]);
+    curve(g, n, x, y, COLOR.predicted, 1.5, DASH, dashOffset(first, n, x, y));
+
+    g.globalAlpha = 0.45;
+    curve(g, n, x, (i) => swap.y(applied[i]), COLOR.phase, 2);
+    curve(g, n, x, (i) => scan.y(applied[i]), COLOR.phase, 2);
+    g.globalAlpha = 1;
+    curve(g, n, x, (i) => body.y(beat[i]), COLOR.heart, 1);
+    curve(g, n, x, (i) => body.y(breath[i]), COLOR.breath, 2);
+
+    const last = Math.min(night.n - 1, sampleBefore(clock));
+    for (let i = Math.max(0, sampleBefore(t0)); i <= last; i++) {
+      const at = X(timeOf(i));
+      if (Number.isFinite(swapped[i])) disc(g, at, swap.y(swapped[i]), 2, COLOR.swapped);
+      disc(g, at, Math.max(scan.top, Math.min(scan.bottom, scan.y(phase[i]))), 2, COLOR.phase);
+    }
+  });
+
+  // The leading end of each line.
+  disc(g, right, shift.y(applied[n - 1]), 4, COLOR.phase);
+  disc(g, right, body.y(beat[n - 1]), 3, COLOR.heart);
+  disc(g, right, body.y(breath[n - 1]), 4, COLOR.breath);
+
+  if (wide) drawSlices(g, right + 28, width - 12, rows[0].top, rows[3].bottom);
+}
+
+const DASH = [6, 4];
+
+// A dash pattern starts at the first point of a line, which changes as the line
+// scrolls away. This keeps count of the length that has left on the left side, so
+// that every dash keeps its place on the wave.
+const gone = { first: 0, length: 0, lengths: [] };
+function dashOffset(first, n, x, y) {
+  const steps = first - gone.first;
+  gone.length = steps >= 0 && steps < gone.lengths.length ? gone.length + gone.lengths[steps] : 0;
+  gone.first = first;
+  gone.lengths = [0];
+  for (let i = 1; i < n; i++) {
+    gone.lengths.push(gone.lengths[i - 1] + Math.hypot(x(i) - x(i - 1), y(i) - y(i - 1)));
+  }
+  return gone.length % (DASH[0] + DASH[1]);
+}
+
+function sampleBefore(t) {
+  const volume = Math.floor(t / TR);
+  return volume * N_SLICES + Math.min(N_SLICES - 1, Math.floor((t - volume * TR) / SLICE_GAP + 1e-6));
+}
+
+// The 50 slices of the brain, with the one being scanned now.
+function drawSlices(g, x0, x1, top, bottom) {
+  const position = sampleBefore(clock) % N_SLICES;
+  const y = (slice) => bottom - ((slice - 0.5) / N_SLICES) * (bottom - top);
+  order.forEach((slice, i) => {
+    rule(g, x0, y(slice), x1, y(slice), i < position ? COLOR.zero : COLOR.grid, 2);
+  });
+  rule(g, x0 - 4, y(order[position]), x1 + 4, y(order[position]), COLOR.phase, 4);
+  text(g, `Slice ${order[position]}`, (x0 + x1) / 2, top - 6, { align: 'center', color: COLOR.ink, size: 12 });
+}
+
+function drawSlopes() {
+  const { g, width, height } = begin('slopes');
+  const left = 40;
+  const right = width - 82;
+  const top = 20;
+  const bottom = height - 38;
+  const { history } = night;
+  const settled = history.filter((h) => h.hours > 2 && Number.isFinite(h.phase.slope));
+  const reach = Math.max(1.4, ...settled.map((h) => h.phase.slope + h.phase.se));
+  const high = Math.ceil(reach * 2) / 2;
+  const low = -1;
+  const X = (hours) => left + (hours / PRESET_HOURS) * (right - left);
+  const Y = (v) => bottom - ((v - low) / (high - low)) * (bottom - top);
+
+  for (let v = low; v <= high; v += 0.5) {
+    rule(g, left, Y(v), right, Y(v), v === 0 ? COLOR.zero : COLOR.grid);
+    text(g, String(v).replace('-', '−'), left - 6, Y(v), { align: 'right', base: 'middle' });
+  }
+  for (let h = 0; h < PRESET_HOURS; h += 5) {
+    rule(g, X(h), top, X(h), bottom);
+    text(g, h, X(h), bottom + 14, { align: 'center' });
+  }
+  text(g, 'Hours of simulated sleep', (left + right) / 2, height - 6, { align: 'center' });
+  text(g, 'Slope ± standard error', left, 13, { color: COLOR.ink, size: 12 });
+  text(g, 'Simulated data', right, 13, { align: 'right' });
+
+  const names = [['magnitude', 'Magnitude'], ['swapped', 'Swapped'], ['phase', 'Phase']];
+  clip(g, left, top, right, bottom, () => {
+    for (const [key] of names) {
+      const ok = history.filter((h) => Number.isFinite(h[key].slope));
+      g.globalAlpha = 0.16;
+      g.fillStyle = COLOR[key];
+      g.beginPath();
+      ok.forEach((h) => g.lineTo(X(h.hours), Y(h[key].slope + h[key].se)));
+      [...ok].reverse().forEach((h) => g.lineTo(X(h.hours), Y(h[key].slope - h[key].se)));
+      g.fill();
+      g.globalAlpha = 1;
+      curve(g, ok.length, (i) => X(ok[i].hours), (i) => Y(ok[i][key].slope), COLOR[key], 2);
+    }
+    rule(g, left, Y(1), right, Y(1), COLOR.predicted, 1.5, [7, 6]);
+  });
+
+  // Names at the leading ends, kept apart from each other.
+  const now = history[history.length - 1];
+  const labels = [{ words: 'predicted', y: Y(1), color: COLOR.muted }];
+  for (const [key, words] of names) {
+    if (!now || !Number.isFinite(now[key].slope)) continue;
+    const y = Math.max(top, Math.min(bottom, Y(now[key].slope)));
+    disc(g, X(now.hours), y, 4, COLOR[key]);
+    labels.push({ words, y, color: COLOR.ink });
+  }
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 15);
+  for (const { words, y, color } of labels) text(g, words, right + 10, y, { base: 'middle', color, size: 12 });
+}
+
+// ---------------------------------------------------------------- lag scan
+
+const LAGS = Array.from({ length: 61 }, (_, i) => +(-2 + i / 10).toFixed(1));
+const STRETCH = 9; // seconds of the night shown in the lag panel
+let lagCurve = [];
+let stretchStart = 0;
+let lag = 0;
+let sweepTime = 0;
+
+function prepareLag() {
+  // One hour of the night without noise, with the same regression as above.
+  const times = Float64Array.from({ length: 1200 * N_SLICES }, (_, i) => timeOf(i));
+  const near = around(0, times[times.length - 1]);
+  const { field, flow } = signalAt(near, times);
+  const nuisance = p.nuisance
+    ? retroicor(cyclePhaseAt(near.heartRecorded, times), cyclePhaseAt(near.breathRecorded, times)) : [];
+  lagCurve = [...lagScan({ world: near, times, phase: field.map((v, i) => v + flow[i]) }, nuisance, LAGS)];
+
+  // Show a stretch with a large slow wave near its middle and another close by.
+  const { waves } = world;
+  let best = -1;
+  for (let k = 1; k < waves.count && waves.start[k] < 1800; k++) {
+    if (waves.start[k] < 60) continue;
+    const from = waves.start[k] - STRETCH * 0.3;
+    let score = 0;
+    for (let j = Math.max(0, k - 3); j < k + 4 && j < waves.count; j++) {
+      const inside = waves.start[j] > from + 0.5 && waves.start[j] + waves.duration[j] < from + STRETCH - 0.5;
+      if (inside) score += Math.min(waves.negative[j], 130);
+    }
+    if (score > best && score < 330) {
+      best = score;
+      stretchStart = from;
+    }
+  }
+}
+
+function slopeAtLag(value) {
+  const i = Math.max(0, Math.min(LAGS.length - 2, Math.floor((value - LAGS[0]) * 10)));
+  const f = (value - LAGS[i]) * 10;
+  return lagCurve[i].slope * (1 - f) + lagCurve[i + 1].slope * f;
+}
+
+function drawLag() {
+  const { g, width, height } = begin('lag');
+  const left = 40;
+  const right = width - 12;
+
+  // Above: the prediction, moved by the lag, over the applied shift.
+  const top = 22;
+  const middle = 150;
+  const { low, high } = shiftLimits();
+  const X = (s) => left + (s / STRETCH) * (right - left);
+  const Y = (v) => middle - ((v - low) / (high - low)) * (middle - top);
+  const times = Float64Array.from({ length: STRETCH * 60 + 1 }, (_, i) => stretchStart + i / 60);
+  const near = around(times[0], times[times.length - 1]);
+  const signal = signalAt(near, times);
+  // The prediction reaches past both ends, so that sliding it leaves no gap.
+  const source = Float64Array.from({ length: (STRETCH + 6) * 60 + 1 }, (_, i) => stretchStart - 4 + i / 60);
+  const sliding = predictedAt(near, source);
+  const x = (i) => X(times[i] - stretchStart);
+  for (let s = 0; s <= STRETCH; s++) rule(g, X(s), top, X(s), middle);
+  rule(g, left, Y(0), right, Y(0), COLOR.zero);
+  clip(g, left, top, right, middle, () => {
+    curve(g, times.length, x, (i) => Y(signal.field[i] + signal.flow[i]), COLOR.phase, 2.5);
+    curve(g, source.length, (i) => X(source[i] + lag - stretchStart), (i) => Y(sliding[i]), COLOR.predicted, 1.5, DASH);
+  });
+  text(g, 'Applied shift, with the prediction sliding over it', left, 14, { color: COLOR.ink, size: 12 });
+  text(g, `${STRETCH} seconds of the night`, (left + right) / 2, middle + 14, { align: 'center' });
+
+  // Below: the slope at every lag, with a dot at the present one.
+  const ceiling = 200;
+  const floor = height - 38;
+  const values = lagCurve.map((l) => l.slope).filter(Number.isFinite);
+  const hi = Math.max(1, ...values) + 0.15;
+  const lo = Math.min(-0.3, ...values) - 0.1;
+  const LX = (v) => left + ((v - LAGS[0]) / 6) * (right - left);
+  const LY = (v) => floor - ((v - lo) / (hi - lo)) * (floor - ceiling);
+  for (let v = LAGS[0]; v <= 4; v++) {
+    rule(g, LX(v), ceiling, LX(v), floor, v === 0 ? COLOR.zero : COLOR.grid);
+    text(g, String(v).replace('-', '−'), LX(v), floor + 14, { align: 'center' });
+  }
+  for (let v = Math.ceil(lo * 2) / 2; v <= hi; v += 0.5) {
+    rule(g, left, LY(v), right, LY(v), v === 0 ? COLOR.zero : COLOR.grid);
+    text(g, String(v).replace('-', '−'), left - 6, LY(v), { align: 'right', base: 'middle' });
+  }
+  if (p.locked) {
+    rule(g, LX(p.lockedDelay), ceiling, LX(p.lockedDelay), floor, COLOR.predicted, 1.5, [7, 6]);
+    text(g, 'delay of the artifact', LX(p.lockedDelay) + 18, ceiling + 11);
+  }
+  curve(g, LAGS.length, (i) => LX(LAGS[i]), (i) => LY(lagCurve[i].slope), COLOR.phase, 2);
+  const slope = slopeAtLag(lag);
+  if (Number.isFinite(slope)) {
+    rule(g, LX(lag), LY(slope), LX(lag), floor, COLOR.phase, 1);
+    disc(g, LX(lag), LY(slope), 5, COLOR.phase);
+  }
+  text(g, 'Slope at each lag', left, ceiling - 8, { color: COLOR.ink, size: 12 });
+  text(g, 'Simulated data', right, ceiling - 8, { align: 'right' });
+  text(g, 'Lag of phase behind the prediction (s)', (left + right) / 2, height - 6, { align: 'center' });
+}
+
+// ---------------------------------------------------------------- numbers
+
+const minus = (v, digits = 2) => v.toFixed(digits).replace(/^-(?=[0.]*$)/, '').replace('-', '−');
+const withError = ({ slope, se }) =>
+  (Number.isFinite(slope) ? `${minus(slope)} ± ${minus(se)}` : 'not enough sleep yet');
+
+function showNumbers() {
+  const now = slopes();
+  $('slope-phase').textContent = withError(now.phase);
+  $('slope-swapped').textContent = withError(now.swapped);
+  $('slope-magnitude').textContent = withError(now.magnitude);
+  $('hours').textContent = `${((night.n / TOTAL) * PRESET_HOURS).toFixed(1)} of ${PRESET_HOURS} hours collected`;
+}
+
+function showLag() {
+  $('lag-value').value = lag;
+  $('lag-value').nextElementSibling.textContent = `${minus(lag)} s`;
+}
+
+// ---------------------------------------------------------------- settings
+
+const same = (v) => v;
+const SLIDERS = [
+  { id: 'gain', key: 'trueGain', words: (v) => v.toFixed(2), read: same, place: same },
+  // Noise runs from 0.1 to 100 mrad, so its slider moves in powers of ten.
+  {
+    id: 'noise', key: 'noise', words: (v) => `${v} mrad`,
+    read: (v) => +(10 ** v).toPrecision(2), place: Math.log10,
+  },
+  { id: 'delay', key: 'lockedDelay', words: (v) => `${v.toFixed(2)} s`, read: same, place: same },
+];
+
+function showSettings() {
+  for (const { id, key, words, place } of SLIDERS) {
+    $(id).value = place(p[key]);
+    $(id).nextElementSibling.textContent = words(p[key]);
+  }
+  $('delay-row').hidden = !p.locked;
+  $('nuisance').checked = p.nuisance;
+  $('seed').textContent = `Seed ${p.seed}`;
+}
+
+let lagTimer = 0;
+function change(changes, sameNight = true) {
+  p = { ...p, ...changes };
+  world = sameNight && world ? { ...world, params: p } : makeWorld(p);
+  startNight();
+  showSettings();
+  clearTimeout(lagTimer);
+  // The lag curve takes a moment, so it waits until a slider rests.
+  lagTimer = setTimeout(() => { prepareLag(); redraw = true; }, sameNight ? 150 : 0);
+  redraw = true;
+}
+
+function usePreset(name) {
+  for (const button of document.querySelectorAll('[data-preset]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.preset === name));
+  }
+  $('note').textContent = NOTES[name];
+  change(presetParams(name, { seed: p?.seed ?? DEFAULTS.seed }));
+}
+
+function setPlaying(value) {
+  playing = value;
+  $('play').textContent = playing ? 'Pause' : 'Play';
+}
+
+$('presets').addEventListener('click', ({ target }) => {
+  if (target.dataset.preset) usePreset(target.dataset.preset);
+});
+for (const { id, key, read } of SLIDERS) {
+  $(id).addEventListener('input', () => change({ [key]: read(+$(id).value) }));
+}
+$('nuisance').addEventListener('change', () => change({ nuisance: $('nuisance').checked }));
+$('new-night').addEventListener('click', () => change({ seed: Math.floor(Math.random() * 1e6) }, false));
+$('again').addEventListener('click', () => { startNight(); redraw = true; });
+$('play').addEventListener('click', () => setPlaying(!playing));
+$('speed').addEventListener('change', () => { speed = +$('speed').value; });
+$('lag-value').addEventListener('input', () => {
+  lag = +$('lag-value').value;
+  $('sweep').checked = false;
+  showLag();
+  redraw = true;
+});
+$('sweep').addEventListener('change', () => {
+  // Carry on from the present lag, moving to the right.
+  if ($('sweep').checked) sweepTime = (Math.acos(Math.max(-1, Math.min(1, (1 - lag) / 3))) / (2 * Math.PI)) * SWEEP;
+});
+addEventListener('resize', () => { redraw = true; });
+
+// ---------------------------------------------------------------- motion
+
+const SWEEP = 24; // seconds for the prediction to slide right and back
+const onScreen = (id) => {
+  const box = $(id).getBoundingClientRect();
+  return box.bottom > 0 && box.top < innerHeight;
+};
+
+let before = 0;
+let lastNumbers = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - before) / 1000);
+  before = now;
+  if (playing) {
+    clock += dt * speed;
+    if (clock > PRESET_HOURS * 3600) clock = 60;
+    collect(Math.round(dt * HOURS_PER_SECOND * 1200 * N_SLICES));
+    if ($('sweep').checked) {
+      sweepTime += dt;
+      lag = 1 - 3 * Math.cos((2 * Math.PI * sweepTime) / SWEEP);
+      showLag();
+    }
+  }
+  // The recording needs its samples even when the night has just started again.
+  while (night.n <= sampleBefore(clock) && night.n < TOTAL) collect(6000);
+  if (playing || redraw) {
+    if (redraw || onScreen('waves')) drawWaves();
+    if (redraw || onScreen('slopes')) drawSlopes();
+    if (lagCurve.length && (redraw || onScreen('lag'))) drawLag();
+    if (redraw || now - lastNumbers > 200) {
+      showNumbers();
+      lastNumbers = now;
+    }
+    redraw = false;
+  }
+  requestAnimationFrame(frame);
+}
+
+usePreset('A');
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  // Motion is off on this device, so wait for the person to press Play.
+  setPlaying(false);
+  $('seed').textContent += '. Motion is off on this device, so press Play to start the waves.';
+}
+showLag();
+requestAnimationFrame((now) => { before = now; frame(now); });
+}
+</script>
+</body>
+</html>

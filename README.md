@@ -12,7 +12,24 @@ The analysis on the conjecture page used the public dataset
 [OpenNeuro ds005127](https://openneuro.org/datasets/ds005127). This repository does not contain or
 download it.
 
-## Run it
+## The moving version
+
+This branch adds `slow-wave-moving.html`, a version of the simulator in which the waves move. It is one file
+with no libraries. Download it and open it in a browser. It needs no server and no internet connection.
+
+- **The recording** scrolls by in real time: the slow waves, the heartbeat, the breathing and the slice being
+  scanned.
+- **The slopes** settle as one hour of simulated sleep is added every second.
+- **The EEG prediction** slides over the phase, and a dot follows the slope at each lag.
+
+It has the same model, regressions and presets as version 1 (`index.html`), but fewer settings and no
+echo-time panel. After 39 hours, its phase and magnitude slopes match the table below. Its swapped-EEG slopes
+differ a little, because each EEG value there is replaced only by an earlier one.
+
+The first part of its script is a copy of functions from `js/`, so a change to one has to be made in the
+other too.
+
+## Run version 1
 
 The page needs a web server, because browsers do not load JavaScript modules or workers from files.
 
@@ -128,6 +145,8 @@ browser. Another browser may differ in the last digits, far beyond those shown.
 
 ## Files
 
+- `slow-wave-moving.html`: the moving version, complete in one file
+- `index.html` and `css/style.css`: the page of version 1
 - `js/rng.js`: seeded random numbers (mulberry32)
 - `js/sim.js`: slow waves, physiology, artifacts and samples
 - `js/analysis.js`: the regressions and controls
