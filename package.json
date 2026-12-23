@@ -1,6 +1,6 @@
 {
   "name": "slow-wave-phase-lab",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Synthetic-data simulator of an MRI-phase regression analysis during sleep slow waves",
   "type": "module",
   "private": true,
