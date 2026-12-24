@@ -1,4 +1,4 @@
-# Slow-Wave Phase Lab
+# slow-wave phase model for cc233
 
 A browser simulator of one MRI-phase analysis. It is an independent student project on
 [Claude Conjectures #233](https://conjectures.claude.com/genome-gazing/233), "Magnetic fields from
