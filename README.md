@@ -12,34 +12,6 @@ The analysis on the conjecture page used the public dataset
 [OpenNeuro ds005127](https://openneuro.org/datasets/ds005127). This repository does not contain or
 download it.
 
-## Run it
-
-The page needs a web server, because browsers do not load JavaScript modules or workers from files.
-
-```
-python3 -m http.server
-```
-
-Then open <http://localhost:8000>. There is nothing to install or build. The charts use
-[Plotly](https://plotly.com/javascript/), loaded from a CDN, so the page needs an internet connection.
-
-Run the tests with Node 20 or later (checked with Node 22):
-
-```
-node --test
-```
-
-## Put it on GitHub Pages
-
-1. Push the repository to GitHub.
-2. Open **Settings**, then **Pages**.
-3. Under **Build and deployment**, choose **Deploy from a branch**, then `main` and `/ (root)`.
-
-GitHub Pages works for a private repository only on a paid plan such as GitHub Pro. On the free plan the
-repository has to be public. Either way, the published site can be seen by anyone. See
-[the GitHub documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site).
-
-## What it simulates
 
 - **Slow waves.** Random events that never overlap. Each is one negative half-wave and then one positive
   half-wave, at 0.5 to 2 Hz, with a peak-to-peak size of 75 to 250 µV. The page can mark those that pass
@@ -125,15 +97,6 @@ The simulated numbers look like the page's because of these choices. The likenes
 
 The seed is shown on the page. The same seed and settings give identical results every time in the same
 browser. Another browser may differ in the last digits, far beyond those shown.
-
-## Files
-
-- `js/rng.js`: seeded random numbers (mulberry32)
-- `js/sim.js`: slow waves, physiology, artifacts and samples
-- `js/analysis.js`: the regressions and controls
-- `js/worker.js`: runs the simulation in the background
-- `js/ui.js`: controls and charts
-- `test/`: tests for the three core modules, which also run without a browser
 
 ## References
 
